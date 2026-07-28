@@ -272,8 +272,11 @@ function buildBin(p) {
     const zc = H - sup;
     const parts = [];
     parts.push(insetSlab(t, floorZ, Math.max(floorZ + 0.02, zc)));           // メイン空洞
-    if (sup > 0.02) parts.push(hull2(insetPlate(t, zc), insetPlate(lipInBot, H - 0.01)));  // サポート斜面
-    parts.push(hull2(insetPlate(lipInBot, H), insetPlate(lipInMid, H + L_CH1 - 0.01)));    // リップ下面取り
+    // 注意: 各パーツは必ず0.01mm重ねる。ぴったり接触だと z の浮動小数点丸めが
+    // 計算経路によってズレた場合(例: H=35〜63で (H+0.69)+0.01 ≠ H+0.7)に
+    // 厚さゼロの膜が残り、上面が塞がって見えるバグになる
+    if (sup > 0.02) parts.push(hull2(insetPlate(t, zc), insetPlate(lipInBot, H)));  // サポート斜面
+    parts.push(hull2(insetPlate(lipInBot, H), insetPlate(lipInMid, H + L_CH1)));    // リップ下面取り
     parts.push(insetSlab(lipInMid, H + L_CH1, H + L_CH1 + L_STR));                          // 垂直部
     parts.push(hull2(insetPlate(lipInMid, H + L_CH1 + L_STR), insetPlate(LIP_FLAT, H + LIP_H - 0.01))); // 上面取り
     parts.push(insetSlab(LIP_FLAT, H + LIP_H - 0.05, H + LIP_H + 1));                       // 上面を貫通
@@ -503,6 +506,15 @@ dlBtn.addEventListener('click', () => {
   a.click();
   URL.revokeObjectURL(a.href);
 });
+
+// テスト用フック(ヘッドレス検証で使用)
+window.__grid = {
+  regenerate,
+  isBusy: () => generating,
+  camera, controls,
+  getMesh: () => lastMesh,
+  getModelMesh: () => modelMesh,
+};
 
 // ============================================================
 // 起動
