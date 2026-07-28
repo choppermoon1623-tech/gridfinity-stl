@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🗃️ Gridfinity STLメーカー</title>
+<style>
+  :root {
+    --bg: #1a1d23;
+    --panel: #242832;
+    --card: #2c313d;
+    --border: #3a4050;
+    --text: #e8eaf0;
+    --muted: #9aa3b5;
+    --accent: #f5a623;
+    --accent-dim: #b87d1a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column;
+  }
+  header {
+    padding: 10px 16px; background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 1.15rem; }
+  header .sub { color: var(--muted); font-size: 0.8rem; }
+  #app { flex: 1; display: flex; min-height: 0; }
+  #panel {
+    width: 300px; flex-shrink: 0; overflow-y: auto;
+    background: var(--panel); border-right: 1px solid var(--border);
+    padding: 12px;
+  }
+  fieldset {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; margin-bottom: 12px; background: var(--card);
+  }
+  legend { font-size: 0.8rem; color: var(--accent); padding: 0 6px; font-weight: 600; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: 7px 0; gap: 8px; font-size: 0.85rem;
+  }
+  .row label { flex: 1; }
+  .row input[type="number"] {
+    width: 72px; padding: 4px 6px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    font-size: 0.9rem; text-align: right;
+  }
+  .row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+  .hint { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+  #info {
+    font-size: 0.8rem; line-height: 1.7; color: var(--muted);
+    white-space: pre-line;
+  }
+  #info b { color: var(--text); }
+  button#download {
+    width: 100%; padding: 12px; margin-top: 4px;
+    background: var(--accent); border: none; border-radius: 8px;
+    color: #1a1d23; font-size: 1rem; font-weight: 700; cursor: pointer;
+  }
+  button#download:hover { background: #ffb840; }
+  button#download:disabled { background: var(--accent-dim); cursor: wait; opacity: 0.6; }
+  #viewport { flex: 1; position: relative; min-width: 0; }
+  #viewport canvas { display: block; }
+  #status {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(20,22,28,0.85); border: 1px solid var(--border);
+    padding: 6px 16px; border-radius: 20px; font-size: 0.8rem;
+    pointer-events: none; transition: opacity 0.3s;
+  }
+  #status.hidden { opacity: 0; }
+  footer {
+    padding: 6px 16px; background: var(--panel); border-top: 1px solid var(--border);
+    font-size: 0.72rem; color: var(--muted);
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+  @media (max-width: 700px) {
+    #app { flex-direction: column; }
+    #panel { width: 100%; max-height: 45vh; border-right: none; border-bottom: 1px solid var(--border); }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<header>
+  <h1>🗃️ Gridfinity STLメーカー</h1>
+  <span class="sub">サイズを指定するだけでGridfinity互換の収納ビンSTLを生成</span>
+</header>
+
+<div id="app">
+  <aside id="panel">
+    <fieldset>
+      <legend>サイズ</legend>
+      <div class="row"><label>横(X)ユニット</label><input type="number" id="nx" min="1" max="6" step="1" value="2"></div>
+      <div class="row"><label>奥行(Y)ユニット</label><input type="number" id="ny" min="1" max="6" step="1" value="1"></div>
+      <div class="row"><label>高さユニット</label><input type="number" id="hu" min="2" max="18" step="1" value="6"></div>
+      <div class="hint">1ユニット = 42×42mm(グリッド)/ 高さ7mm</div>
+    </fieldset>
+
+    <fieldset>
+      <legend>仕切り</legend>
+      <div class="row"><label>横方向の分割数</label><input type="number" id="dx" min="1" max="8" step="1" value="1"></div>
+      <div class="row"><label>奥行方向の分割数</label><input type="number" id="dy" min="1" max="8" step="1" value="1"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>オプション</legend>
+      <div class="row"><label>スタッキングリップ(積み重ね用の縁)</label><input type="checkbox" id="lip" checked></div>
+      <div class="row"><label>マグネット穴(⌀6.5×2.4mm)</label><input type="checkbox" id="magnet" checked></div>
+      <div class="row"><label>ネジ穴(M3 ⌀3×6mm)</label><input type="checkbox" id="screw"></div>
+      <div class="row"><label>壁の厚さ [mm]</label><input type="number" id="wall" min="0.95" max="2.5" step="0.05" value="1.2"></div>
+      <div class="row"><label>底の厚さ [mm]</label><input type="number" id="floor" min="0.7" max="3" step="0.1" value="1.0"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>出力</legend>
+      <div id="info">読み込み中...</div>
+      <button id="download" disabled>⬇️ STLをダウンロード</button>
+    </fieldset>
+  </aside>
+
+  <main id="viewport">
+    <div id="status">CSGエンジンを読み込み中...</div>
+  </main>
+</div>
+
+<footer>
+  Gridfinity は <a href="https://gridfinity.xyz/" target="_blank" rel="noopener">Zack Freedman 氏による</a>オープンな収納規格です。本ツールは非公式です。
+  寸法は <a href="https://github.com/kennetek/gridfinity-rebuilt-openscad" target="_blank" rel="noopener">gridfinity-rebuilt-openscad</a> 準拠(ベース高4.75mm・リップ4.4mm)。
+</footer>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ============================================================
+// Gridfinity 規格定数(gridfinity-rebuilt-openscad 準拠)
+// ============================================================
+const GRID = 42;          // グリッドピッチ [mm]
+const BIN_CLEAR = 0.5;    // ビン外形 = nx*42 - 0.5(片側0.25mmクリアランス)
+const R_TOP = 3.75;       // ビン外周の角R
+const HU = 7;             // 高さ1ユニット [mm]
+// ベースプロファイル(下から): 0.8mm 45°面取り → 1.8mm 垂直 → 2.15mm 45°面取り
+const B_CH1 = 0.8, B_STR = 1.8, B_CH2 = 2.15;
+const BASE_H = B_CH1 + B_STR + B_CH2;          // 4.75
+const FOOT_TOP = GRID - BIN_CLEAR;             // 41.5(足の上面幅)
+const FOOT_MID = FOOT_TOP - 2 * B_CH2;         // 37.2
+const FOOT_BOT = FOOT_MID - 2 * B_CH1;         // 35.6
+// スタッキングリップ(内側の先端から外へ): 0.7 → 1.8垂直 → 1.9
+const L_CH1 = 0.7, L_STR = 1.8, L_CH2 = 1.9;
+const LIP_H = L_CH1 + L_STR + L_CH2;           // 4.4
+const LIP_FLAT = 0.1;                          // リップ最上面の平坦部
+// マグネット・ネジ穴
+const MAG_R = 3.25, MAG_D = 2.4, MAG_POS = 13; // セル中心から±13mm(26mm間隔)
+const SCREW_R = 1.5, SCREW_D = 6.0;
+const DIV_T = 1.2;                             // 仕切りの厚さ
+const SEG = 32;                                // 円弧分割数
+
+// ============================================================
+// manifold-3d(WASM CSG)読み込み
+// ============================================================
+async function loadManifold() {
+  const urls = [
+    'https://cdn.jsdelivr.net/npm/manifold-3d@2.5.1/manifold.js',
+    'https://unpkg.com/manifold-3d@2.5.1/manifold.js',
+  ];
+  let lastErr;
+  for (const u of urls) {
+    try {
+      const mod = await import(u);
+      const wasm = await mod.default();
+      wasm.setup();
+      return wasm;
+    } catch (e) { lastErr = e; console.warn('manifold load failed:', u, e); }
+  }
+  throw lastErr;
+}
+
+let M = null;        // manifold モジュール
+let lastMesh = null; // STL用に保持する最新メッシュ
+
+// 生成した中間オブジェクトを追跡してWASMメモリを解放する
+const trash = [];
+function T(x) { trash.push(x); return x; }
+function emptyTrash() {
+  for (const x of trash) { try { x.delete(); } catch (_) {} }
+  trash.length = 0;
+}
+
+// ============================================================
+// 形状ヘルパー
+// ============================================================
+// 角丸長方形の断面(中心原点)
+function rrect(w, d, r) {
+  r = Math.max(0.05, Math.min(r, Math.min(w, d) / 2 - 0.01));
+  const sq = T(M.CrossSection.square([w - 2 * r, d - 2 * r], true));
+  return T(sq.offset(r, 'Round', 2, SEG));
+}
+// 薄板(hull用)。z〜z+0.01 に置く
+function plateAt(w, d, r, z) {
+  return T(T(M.Manifold.extrude(rrect(w, d, r), 0.01)).translate([0, 0, z]));
+}
+// 角丸長方形の柱 z0〜z1
+function slab(w, d, r, z0, z1) {
+  return T(T(M.Manifold.extrude(rrect(w, d, r), z1 - z0)).translate([0, 0, z0]));
+}
+// 2つの凸形状の間を凸包でつなぐ(45°面取り生成用)
+function hull2(a, b) { return T(T(a.add(b)).hull()); }
+
+// ベースの足(1セル分、セル中心原点)
+function makeFoot() {
+  const lower = hull2(
+    plateAt(FOOT_BOT, FOOT_BOT, R_TOP - B_CH2 - B_CH1, 0),
+    plateAt(FOOT_MID, FOOT_MID, R_TOP - B_CH2, B_CH1 - 0.01)
+  );
+  const mid = slab(FOOT_MID, FOOT_MID, R_TOP - B_CH2, B_CH1, B_CH1 + B_STR);
+  const upper = hull2(
+    plateAt(FOOT_MID, FOOT_MID, R_TOP - B_CH2, B_CH1 + B_STR),
+    plateAt(FOOT_TOP, FOOT_TOP, R_TOP, BASE_H - 0.01)
+  );
+  return T(T(lower.add(mid)).add(upper));
+}
+
+// ============================================================
+// ビン本体の生成
+// ============================================================
+function buildBin(p) {
+  const W = p.nx * GRID - BIN_CLEAR;
+  const D = p.ny * GRID - BIN_CLEAR;
+  const H = p.hu * HU;              // リップを除く全高
+  const t = p.wall;
+  const floorZ = BASE_H + p.floor;  // 内底面の高さ
+
+  // --- 足(セルごと) ---
+  const foot = makeFoot();
+  let solid = null;
+  for (let i = 0; i < p.nx; i++) {
+    for (let j = 0; j < p.ny; j++) {
+      const cx = (i - (p.nx - 1) / 2) * GRID;
+      const cy = (j - (p.ny - 1) / 2) * GRID;
+      const f = T(foot.translate([cx, cy, 0]));
+      solid = solid ? T(solid.add(f)) : f;
+    }
+  }
+
+  // --- 本体壁 ---
+  solid = T(solid.add(slab(W, D, R_TOP, BASE_H - 0.01, H)));
+
+  // --- スタッキングリップ(外殻) ---
+  if (p.lip) solid = T(solid.add(slab(W, D, R_TOP, H - 0.01, H + LIP_H)));
+
+  // --- 内部空洞 ---
+  function insetSlab(v, z0, z1) { return slab(W - 2 * v, D - 2 * v, R_TOP - v, z0, z1); }
+  function insetPlate(v, z) { return plateAt(W - 2 * v, D - 2 * v, R_TOP - v, z); }
+
+  let voidM;
+  if (p.lip) {
+    const lipInBot = LIP_FLAT + L_CH2 + L_CH1; // 2.7 リップ下端の外周からの引き込み
+    const lipInMid = LIP_FLAT + L_CH2;         // 2.0
+    const sup = Math.max(0, lipInBot - t);     // リップ下の45°サポート高さ
+    const zc = H - sup;
+    const parts = [];
+    parts.push(insetSlab(t, floorZ, Math.max(floorZ + 0.02, zc)));           // メイン空洞
+    if (sup > 0.02) parts.push(hull2(insetPlate(t, zc), insetPlate(lipInBot, H - 0.01)));  // サポート斜面
+    parts.push(hull2(insetPlate(lipInBot, H), insetPlate(lipInMid, H + L_CH1 - 0.01)));    // リップ下面取り
+    parts.push(insetSlab(lipInMid, H + L_CH1, H + L_CH1 + L_STR));                          // 垂直部
+    parts.push(hull2(insetPlate(lipInMid, H + L_CH1 + L_STR), insetPlate(LIP_FLAT, H + LIP_H - 0.01))); // 上面取り
+    parts.push(insetSlab(LIP_FLAT, H + LIP_H - 0.05, H + LIP_H + 1));                       // 上面を貫通
+    voidM = parts.reduce((a, b) => T(a.add(b)));
+  } else {
+    voidM = insetSlab(t, floorZ, H + 1);
+  }
+  solid = T(solid.subtract(voidM));
+
+  // --- 仕切り ---
+  const innerW = W - 2 * t, innerD = D - 2 * t;
+  const divTop = H;
+  for (let k = 1; k < p.dx; k++) {
+    const x = -innerW / 2 + (innerW / p.dx) * k;
+    const wallM = T(T(M.Manifold.cube([DIV_T, innerD + 0.2, divTop - floorZ], true))
+      .translate([x, 0, (floorZ + divTop) / 2]));
+    solid = T(solid.add(wallM));
+  }
+  for (let k = 1; k < p.dy; k++) {
+    const y = -innerD / 2 + (innerD / p.dy) * k;
+    const wallM = T(T(M.Manifold.cube([innerW + 0.2, DIV_T, divTop - floorZ], true))
+      .translate([0, y, (floorZ + divTop) / 2]));
+    solid = T(solid.add(wallM));
+  }
+
+  // --- マグネット穴・ネジ穴 ---
+  if (p.magnet || p.screw) {
+    let holes = null;
+    for (let i = 0; i < p.nx; i++) {
+      for (let j = 0; j < p.ny; j++) {
+        const cx = (i - (p.nx - 1) / 2) * GRID;
+        const cy = (j - (p.ny - 1) / 2) * GRID;
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+          const px = cx + sx * MAG_POS, py = cy + sy * MAG_POS;
+          if (p.magnet) {
+            const c = T(T(M.Manifold.cylinder(MAG_D + 0.05, MAG_R, MAG_R, SEG)).translate([px, py, -0.05]));
+            holes = holes ? T(holes.add(c)) : c;
+          }
+          if (p.screw) {
+            const c = T(T(M.Manifold.cylinder(SCREW_D + 0.05, SCREW_R, SCREW_R, SEG)).translate([px, py, -0.05]));
+            holes = holes ? T(holes.add(c)) : c;
+          }
+        }
+      }
+    }
+    if (holes) solid = T(solid.subtract(holes));
+  }
+
+  return solid;
+}
+
+// ============================================================
+// STL 出力(バイナリ)
+// ============================================================
+function meshToSTL(mesh) {
+  const v = mesh.vertProperties, tv = mesh.triVerts, np = mesh.numProp;
+  const nTri = tv.length / 3;
+  const buf = new ArrayBuffer(84 + nTri * 50);
+  const dv = new DataView(buf);
+  dv.setUint32(80, nTri, true);
+  let off = 84;
+  for (let i = 0; i < nTri; i++) {
+    const a = tv[i * 3] * np, b = tv[i * 3 + 1] * np, c = tv[i * 3 + 2] * np;
+    const ax = v[a], ay = v[a + 1], az = v[a + 2];
+    const bx = v[b], by = v[b + 1], bz = v[b + 2];
+    const cx = v[c], cy = v[c + 1], cz = v[c + 2];
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const wx = cx - ax, wy = cy - ay, wz = cz - az;
+    let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    dv.setFloat32(off, nx, true); dv.setFloat32(off + 4, ny, true); dv.setFloat32(off + 8, nz, true);
+    dv.setFloat32(off + 12, ax, true); dv.setFloat32(off + 16, ay, true); dv.setFloat32(off + 20, az, true);
+    dv.setFloat32(off + 24, bx, true); dv.setFloat32(off + 28, by, true); dv.setFloat32(off + 32, bz, true);
+    dv.setFloat32(off + 36, cx, true); dv.setFloat32(off + 40, cy, true); dv.setFloat32(off + 44, cz, true);
+    off += 50;
+  }
+  return buf;
+}
+
+// ============================================================
+// Three.js プレビュー
+// ============================================================
+const viewport = document.getElementById('viewport');
+const statusEl = document.getElementById('status');
+const infoEl = document.getElementById('info');
+const dlBtn = document.getElementById('download');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+viewport.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1d23);
+const camera = new THREE.PerspectiveCamera(45, 1, 1, 3000);
+camera.position.set(120, 110, 140);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 20, 0);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.1); dl1.position.set(80, 150, 100); scene.add(dl1);
+const dl2 = new THREE.DirectionalLight(0x8899ff, 0.35); dl2.position.set(-100, 60, -80); scene.add(dl2);
+
+// 42mmグリッドの床
+const gridHelper = new THREE.GridHelper(42 * 8, 8, 0x4a5065, 0x2e3342);
+scene.add(gridHelper);
+
+const material = new THREE.MeshStandardMaterial({ color: 0xf5a623, roughness: 0.55, metalness: 0.05 });
+let modelMesh = null;
+
+function resize() {
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+(function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+})();
+
+function showMesh(mesh) {
+  if (modelMesh) {
+    scene.remove(modelMesh);
+    modelMesh.geometry.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(mesh.vertProperties.slice(), mesh.numProp));
+  geo.setIndex(new THREE.BufferAttribute(mesh.triVerts.slice(), 1));
+  const flat = geo.toNonIndexed();
+  geo.dispose();
+  flat.computeVertexNormals();
+  flat.rotateX(-Math.PI / 2); // Z-up → Y-up
+  modelMesh = new THREE.Mesh(flat, material);
+  scene.add(modelMesh);
+}
+
+// ============================================================
+// UI
+// ============================================================
+function status(msg, hide = false) {
+  statusEl.textContent = msg;
+  statusEl.classList.toggle('hidden', hide);
+}
+
+function readParams() {
+  const g = (id) => document.getElementById(id);
+  const clamp = (el) => {
+    let v = parseFloat(el.value);
+    if (isNaN(v)) v = parseFloat(el.min);
+    v = Math.min(parseFloat(el.max), Math.max(parseFloat(el.min), v));
+    return v;
+  };
+  return {
+    nx: Math.round(clamp(g('nx'))), ny: Math.round(clamp(g('ny'))), hu: Math.round(clamp(g('hu'))),
+    dx: Math.round(clamp(g('dx'))), dy: Math.round(clamp(g('dy'))),
+    wall: clamp(g('wall')), floor: clamp(g('floor')),
+    lip: g('lip').checked, magnet: g('magnet').checked, screw: g('screw').checked,
+  };
+}
+
+let currentParams = null;
+let generating = false;
+let pending = false;
+
+function regenerate() {
+  if (!M) return;
+  if (generating) { pending = true; return; }
+  generating = true;
+  dlBtn.disabled = true;
+  status('生成中...');
+  const p = readParams();
+  currentParams = p;
+  // 描画を1フレーム進めてから同期CSGを実行
+  requestAnimationFrame(() => setTimeout(() => {
+    const t0 = performance.now();
+    try {
+      const solid = buildBin(p);
+      const mesh = solid.getMesh();
+      lastMesh = mesh;
+      showMesh(mesh);
+      const ms = Math.round(performance.now() - t0);
+      const W = (p.nx * GRID - BIN_CLEAR).toFixed(1);
+      const D = (p.ny * GRID - BIN_CLEAR).toFixed(1);
+      const Htot = (p.hu * HU + (p.lip ? LIP_H : 0)).toFixed(1);
+      const cw = ((p.nx * GRID - BIN_CLEAR - 2 * p.wall - (p.dx - 1) * DIV_T) / p.dx).toFixed(1);
+      const cd = ((p.ny * GRID - BIN_CLEAR - 2 * p.wall - (p.dy - 1) * DIV_T) / p.dy).toFixed(1);
+      const depth = (p.hu * HU - BASE_H - p.floor).toFixed(1);
+      infoEl.innerHTML =
+        `外形: <b>${W} × ${D} × ${Htot} mm</b>\n` +
+        `1マス内寸: <b>${cw} × ${cd} × 深さ${depth} mm</b>\n` +
+        `マス数: <b>${p.dx * p.dy}</b> / 三角形: ${(mesh.triVerts.length / 3).toLocaleString()} / ${ms}ms`;
+      status('', true);
+      dlBtn.disabled = false;
+    } catch (e) {
+      console.error(e);
+      status('⚠️ 生成エラー: ' + e.message);
+      infoEl.textContent = 'パラメータを変えて再試行してください';
+    } finally {
+      emptyTrash();
+      generating = false;
+      if (pending) { pending = false; regenerate(); }
+    }
+  }, 20));
+}
+
+let debounceTimer = null;
+for (const el of document.querySelectorAll('#panel input')) {
+  el.addEventListener('input', () => {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(regenerate, 300);
+  });
+}
+
+dlBtn.addEventListener('click', () => {
+  if (!lastMesh || !currentParams) return;
+  const p = currentParams;
+  const buf = meshToSTL(lastMesh);
+  const blob = new Blob([buf], { type: 'application/octet-stream' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `gridfinity_${p.nx}x${p.ny}_h${p.hu}${p.dx * p.dy > 1 ? `_${p.dx}x${p.dy}div` : ''}.stl`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+// ============================================================
+// 起動
+// ============================================================
+(async () => {
+  try {
+    M = await loadManifold();
+    status('', true);
+    regenerate();
+  } catch (e) {
+    console.error(e);
+    status('⚠️ CSGエンジンの読み込みに失敗しました。ネット接続を確認してください。');
+  }
+})();
+</script>
+</body>
+</html>
